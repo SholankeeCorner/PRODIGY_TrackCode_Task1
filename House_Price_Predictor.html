@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>House Price Predictor</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #1a202c;
+            color: #e2e8f0;
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center min-h-screen p-4">
+
+    <div class="bg-gray-800 p-8 rounded-2xl shadow-lg w-full max-w-2xl transform transition-all duration-500 hover:scale-105">
+        <h1 class="text-4xl font-bold text-center mb-2 text-white">House Price Predictor</h1>
+        <p class="text-center text-gray-400 mb-8">Enter the house features to get a price prediction.</p>
+
+        <div class="space-y-6">
+            <!-- Input fields -->
+            <div class="flex flex-col">
+                <label for="square-footage" class="text-gray-300 mb-2 font-medium">Square Footage</label>
+                <input type="number" id="square-footage" class="bg-gray-700 text-white p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all duration-200" placeholder="e.g., 2000">
+            </div>
+
+            <div class="flex flex-col">
+                <label for="bedrooms" class="text-gray-300 mb-2 font-medium">Number of Bedrooms</label>
+                <input type="number" id="bedrooms" class="bg-gray-700 text-white p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all duration-200" placeholder="e.g., 3">
+            </div>
+
+            <div class="flex flex-col">
+                <label for="bathrooms" class="text-gray-300 mb-2 font-medium">Number of Bathrooms</label>
+                <input type="number" id="bathrooms" class="bg-gray-700 text-white p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all duration-200" placeholder="e.g., 2">
+            </div>
+
+            <button id="predict-btn" class="w-full bg-blue-600 text-white font-bold py-3 rounded-lg hover:bg-blue-700 transition-all duration-300 transform hover:scale-105 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:ring-offset-gray-800">
+                Predict Price
+            </button>
+        </div>
+
+        <!-- Result display area -->
+        <div id="result-box" class="mt-8 p-6 bg-gray-700 rounded-lg shadow-md text-center transition-all duration-300 opacity-0 transform -translate-y-4">
+            <h3 class="text-lg font-semibold text-gray-300">Predicted Price:</h3>
+            <p id="prediction-result" class="text-3xl font-bold mt-2 text-green-400">$0.00</p>
+        </div>
+
+        <!-- Model Info display area -->
+        <div class="mt-8 p-6 bg-gray-700 rounded-lg shadow-md text-left">
+            <h3 class="text-lg font-semibold text-gray-300">Model Information:</h3>
+            <div id="model-info" class="text-sm text-gray-400 mt-2 space-y-1">
+                <p>Training a simple Linear Regression model on a generated dataset of 100 entries.</p>
+                <p>Mean Squared Error (MSE): <span id="mse-value" class="text-green-400"></span></p>
+                <p>R-squared (R2) Score: <span id="r2-value" class="text-green-400"></span></p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // The core JavaScript for the predictor
+        document.addEventListener('DOMContentLoaded', () => {
+
+            // Simple implementation of Linear Regression using the Normal Equation
+            // theta = (X^T * X)^-1 * X^T * y
+            class LinearRegressionModel {
+                constructor() {
+                    this.theta = [];
+                }
+
+                fit(X, y) {
+                    // Add a bias (intercept) term to X
+                    const X_b = X.map(row => [1, ...row]);
+
+                    const X_b_t = this.transpose(X_b);
+                    const X_b_t_X = this.dot(X_b_t, X_b);
+                    const X_b_t_X_inv = this.inverse(X_b_t_X);
+                    const X_b_t_X_inv_X_b_t = this.dot(X_b_t_X_inv, X_b_t);
+                    this.theta = this.dot(X_b_t_X_inv_X_b_t, y);
+                }
+
+                predict(X_new) {
+                    const X_b_new = [1, ...X_new];
+                    let prediction = 0;
+                    for (let i = 0; i < X_b_new.length; i++) {
+                        prediction += X_b_new[i] * this.theta[i];
+                    }
+                    return prediction;
+                }
+
+                // Helper functions for matrix operations
+                transpose(matrix) {
+                    return matrix[0].map((_, colIndex) => matrix.map(row => row[colIndex]));
+                }
+
+                dot(a, b) {
+                    if (Array.isArray(a[0])) { // Matrix multiplication
+                        return a.map(row => this.dot(row, b));
+                    } else { // Vector or vector-matrix multiplication
+                        if (Array.isArray(b[0])) { // Vector * Matrix
+                            const result = [];
+                            for (let j = 0; j < b[0].length; j++) {
+                                let sum = 0;
+                                for (let i = 0; i < a.length; i++) {
+                                    sum += a[i] * b[i][j];
+                                }
+                                result.push(sum);
+                            }
+                            return result;
+                        } else { // Vector * Vector
+                            let sum = 0;
+                            for (let i = 0; i < a.length; i++) {
+                                sum += a[i] * b[i];
+                            }
+                            return sum;
+                        }
+                    }
+                }
+
+                // Simplified matrix inverse for 4x4 matrix, adapted from a common linear algebra algorithm
+                inverse(m) {
+                    const det = m[0][0] * (m[1][1] * m[2][2] - m[2][1] * m[1][2]) -
+                                m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) +
+                                m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+
+                    const invDet = 1 / det;
+
+                    return [
+                        [
+                            (m[1][1] * m[2][2] - m[2][1] * m[1][2]) * invDet,
+                            (m[0][2] * m[2][1] - m[0][1] * m[2][2]) * invDet,
+                            (m[0][1] * m[1][2] - m[0][2] * m[1][1]) * invDet
+                        ],
+                        [
+                            (m[1][2] * m[2][0] - m[1][0] * m[2][2]) * invDet,
+                            (m[0][0] * m[2][2] - m[0][2] * m[2][0]) * invDet,
+                            (m[0][2] * m[1][0] - m[0][0] * m[1][2]) * invDet
+                        ],
+                        [
+                            (m[1][0] * m[2][1] - m[2][0] * m[1][1]) * invDet,
+                            (m[0][1] * m[2][0] - m[0][0] * m[2][1]) * invDet,
+                            (m[0][0] * m[1][1] - m[0][1] * m[1][0]) * invDet
+                        ]
+                    ];
+                }
+            }
+
+            // --- DATASET GENERATION AND MODEL TRAINING ---
+            function createSampleDataset() {
+                const data = [];
+                for (let i = 0; i < 100; i++) {
+                    const squareFootage = Math.floor(Math.random() * (3500 - 800 + 1)) + 800;
+                    const bedrooms = Math.floor(Math.random() * (5 - 1 + 1)) + 1;
+                    const bathrooms = Math.floor(Math.random() * (3 - 1 + 1)) + 1;
+                    const price = (squareFootage * 150 + bedrooms * 20000 + bathrooms * 15000) + (Math.random() * 60000 - 30000);
+                    data.push({ squareFootage, bedrooms, bathrooms, price });
+                }
+                return data;
+            }
+
+            let trainedModel;
+            let dataset;
+
+            // Train the model on page load
+            (function trainModel() {
+                dataset = createSampleDataset();
+
+                // Separate features (X) and target (y)
+                const X = dataset.map(d => [d.squareFootage, d.bedrooms, d.bathrooms]);
+                const y = dataset.map(d => d.price);
+
+                trainedModel = new LinearRegressionModel();
+                trainedModel.fit(X, y);
+
+                // --- EVALUATION ---
+                function evaluateModel() {
+                    let mse = 0;
+                    let r2 = 0;
+                    
+                    const y_pred = X.map(x_row => trainedModel.predict(x_row));
+
+                    // Calculate Mean Squared Error (MSE)
+                    for (let i = 0; i < y.length; i++) {
+                        mse += (y[i] - y_pred[i]) ** 2;
+                    }
+                    mse /= y.length;
+
+                    // Calculate R-squared (R2) score
+                    const y_mean = y.reduce((sum, val) => sum + val, 0) / y.length;
+                    let totalVariance = 0;
+                    let residualVariance = 0;
+                    for (let i = 0; i < y.length; i++) {
+                        totalVariance += (y[i] - y_mean) ** 2;
+                        residualVariance += (y[i] - y_pred[i]) ** 2;
+                    }
+                    r2 = 1 - (residualVariance / totalVariance);
+
+                    document.getElementById('mse-value').textContent = mse.toFixed(2);
+                    document.getElementById('r2-value').textContent = r2.toFixed(2);
+                }
+
+                evaluateModel();
+            })();
+
+            // --- USER INTERFACE AND PREDICTION LOGIC ---
+            const predictBtn = document.getElementById('predict-btn');
+            const resultBox = document.getElementById('result-box');
+            const predictionResult = document.getElementById('prediction-result');
+
+            predictBtn.addEventListener('click', () => {
+                try {
+                    const sqFootage = parseFloat(document.getElementById('square-footage').value);
+                    const bedrooms = parseInt(document.getElementById('bedrooms').value);
+                    const bathrooms = parseInt(document.getElementById('bathrooms').value);
+
+                    if (isNaN(sqFootage) || isNaN(bedrooms) || isNaN(bathrooms)) {
+                        predictionResult.textContent = 'Please enter valid numbers.';
+                        predictionResult.classList.remove('text-green-400');
+                        predictionResult.classList.add('text-red-400');
+                        resultBox.classList.add('opacity-100', 'translate-y-0');
+                        return;
+                    }
+
+                    const newHouseData = [sqFootage, bedrooms, bathrooms];
+                    const predictedPrice = trainedModel.predict(newHouseData);
+                    
+                    predictionResult.textContent = `$${predictedPrice.toFixed(2)}`;
+                    predictionResult.classList.remove('text-red-400');
+                    predictionResult.classList.add('text-green-400');
+                    resultBox.classList.add('opacity-100', 'translate-y-0');
+
+                } catch (error) {
+                    console.error("Prediction error:", error);
+                    predictionResult.textContent = 'An error occurred during prediction.';
+                    predictionResult.classList.remove('text-green-400');
+                    predictionResult.classList.add('text-red-400');
+                    resultBox.classList.add('opacity-100', 'translate-y-0');
+                }
+            });
+        });
+    </script>
+</body>
+</html>
